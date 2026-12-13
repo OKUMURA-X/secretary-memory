@@ -1,6 +1,6 @@
 {
   "name": "secretary-memory",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Append-only local memory ledger with an MCP server and lifecycle hooks for Codex and Claude Code",
   "keywords": [
     "mcp",
@@ -12,7 +12,7 @@
     "ledger"
   ],
   "license": "MIT",
-  "author": "U-HCOM (https://github.com/OKUMURA-X)",
+  "author": "u-chom (https://github.com/OKUMURA-X)",
   "type": "module",
   "files": [
     "dist/src",

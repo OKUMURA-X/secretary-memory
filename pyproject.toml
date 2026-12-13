@@ -1,6 +1,6 @@
 [project]
 name = "secretary-memory"
-version = "0.2.3"
+version = "0.2.4"
 description = "Bounded local append-only memory core"
 requires-python = ">=3.12"
 dependencies = ["mcp>=1.26,<2"]
