@@ -1,0 +1,17 @@
+[project]
+name = "secretary-memory"
+version = "0.2.3"
+description = "Bounded local append-only memory core"
+requires-python = ">=3.12"
+dependencies = ["mcp>=1.26,<2"]
+
+[project.scripts]
+secretary-memory = "secretary_memory:main"
+secretary-hooks = "secretary_hooks:main"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["secretary_memory.py", "secretary_hooks.py", "secretary_ontology.py", "fixtures"]

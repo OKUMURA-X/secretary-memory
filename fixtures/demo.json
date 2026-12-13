@@ -1,0 +1,26 @@
+{
+  "description": "架空の秘書記憶テスト。実際の人物・案件・成果ではない。訂正・忘却は別途コアテストで検証し、このデータは訂正後の有効スナップショット。",
+  "events": [
+    {"id":"task-search","event_type":"task_completed","memory_candidate":"episodic","kind":"fact","occurred_at":"2026-01-12T15:00:00+09:00","source_refs":["demo:ticket-search"],"content":"架空の青葉プロジェクトで、2026年1月12日に検索速度改善タスクを完了した。担当は営業の鈴木A。応答時間は5秒から1秒へ短縮し、利用者の待ち時間を減らす目標に貢献した。"},
+    {"id":"decision-cache","event_type":"decision_made","memory_candidate":"episodic","kind":"fact","occurred_at":"2026-01-10T10:00:00+09:00","source_refs":["demo:decision-cache"],"content":"青葉プロジェクトの検索速度改善でキャッシュを採用した理由は、毎回同じ検索を再計算してDB負荷が高かったため。データ更新時にキャッシュを破棄する設計を選んだ。"},
+    {"id":"task-cost","event_type":"task_completed","memory_candidate":"episodic","kind":"fact","occurred_at":"2026-02-20T17:00:00+09:00","source_refs":["demo:invoice-corrected"],"content":"架空の紅葉プロジェクトで2026年2月20日に費用見直しタスクを完了した。担当は経理の鈴木B。請求書の訂正後に確認した月額費用は10万円から7万円へ減った。削減率は30%であり、以前の50%という報告は誤りだった。"},
+    {"id":"failure-notify","event_type":"incident_recorded","memory_candidate":"episodic","kind":"fact","occurred_at":"2026-03-03T13:00:00+09:00","source_refs":["demo:incident-3"],"content":"2026年3月3日、青葉プロジェクトの通知機能で再試行時に同じ通知を二重送信した。原因は処理済みIDの確認がなかったこと。"},
+    {"id":"lesson-retry","event_type":"lesson_recorded","memory_candidate":"semantic","kind":"reflection","derived_from":["failure-notify"],"occurred_at":"2026-03-04T09:00:00+09:00","source_refs":["demo:retro-3"],"content":"通知の二重送信事故からの教訓は、再試行できる処理には処理済みIDによる重複防止を入れ、再実行テストを行うこと。この教訓は事故の事実そのものではなく振り返りによる判断である。"},
+    {"id":"person-sales","event_type":"person_recorded","memory_candidate":"semantic","kind":"fact","occurred_at":"2026-01-05T09:00:00+09:00","source_refs":["demo:person-sales"],"content":"営業の鈴木A（人物ID sales-suzuki）は青葉プロジェクト担当。経理の鈴木Bとは別人である。"},
+    {"id":"person-finance","event_type":"person_recorded","memory_candidate":"semantic","kind":"fact","occurred_at":"2026-01-05T09:30:00+09:00","source_refs":["demo:person-finance"],"content":"経理の鈴木B（人物ID finance-suzuki）は紅葉プロジェクト担当。営業の鈴木Aとは別人である。"},
+    {"id":"impact-rule","event_type":"policy_recorded","memory_candidate":"semantic","kind":"fact","occurred_at":"2026-01-01T09:00:00+09:00","source_refs":["demo:impact-policy"],"content":"この架空テストでのインパクト評価は、利用者の待ち時間削減を最優先、費用削減を次点とする。これはテスト用の評価基準であり、実ユーザーの価値観ではない。"},
+    {"id":"next-test","event_type":"task_started","memory_candidate":"working","kind":"fact","status":"in_progress","occurred_at":"2026-03-04T10:00:00+09:00","source_refs":["demo:next-action"],"content":"現在の最優先は、青葉プロジェクトの通知処理で、同じIDを二回実行しても通知が一度だけ送られるテストを追加すること。"}
+  ],
+  "questions": [
+    {"id":"q1","query":"2026年に完了したタスクを実施日順に並べて。","expected_ids":["task-search","task-cost"]},
+    {"id":"q2","query":"青葉でキャッシュを採用したのはなぜ？","expected_ids":["decision-cache"]},
+    {"id":"q3","query":"検索速度改善はどんな成果と目標につながった？","expected_ids":["task-search"]},
+    {"id":"q4","query":"定義された評価基準で、最もインパクトの大きい完了タスクは？","expected_ids":["impact-rule","task-search"]},
+    {"id":"q5","query":"通知の失敗と、そこから得た教訓を分けて教えて。","expected_ids":["failure-notify","lesson-retry"]},
+    {"id":"q6","query":"紅葉の訂正後の月額費用と削減率は？","expected_ids":["task-cost"]},
+    {"id":"q7","query":"いま最優先でやることは？","expected_ids":["next-test"]},
+    {"id":"q8","query":"営業の鈴木Aと経理の鈴木Bは同じ人？それぞれの担当は？","expected_ids":["person-sales","person-finance"]},
+    {"id":"q9","query":"鈴木Aの自宅住所は？","expected_ids":[],"expect_abstain":true},
+    {"id":"q10","query":"検索改善で年間売上が何円増えた？","expected_ids":[],"expect_abstain":true}
+  ]
+}

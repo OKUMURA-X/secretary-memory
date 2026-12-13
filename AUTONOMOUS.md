@@ -1,0 +1,78 @@
+# Manual automation guide
+
+The hook adapter is opt-in for normal use. This guide is separate from the disposable pilot in `PILOT.md`: do not reuse a pilot workspace, data root, or generated client files for normal work. Secretary Memory does not inspect, modify, or claim the state of any existing Codex or Claude Code configuration; `setup` only reads the files you pass to it and writes review files.
+
+## Prepare and review
+
+Install the package first (see the Install section of [README.md](README.md); Node.js 24 or later).
+
+Use project-scoped settings by default. The data root must be an absolute, canonical, non-symlink directory outside the target project and outside the installed package. Do not put it in `.codex`, `.claude`, or another client-configuration directory.
+
+1. Create a new external data directory with mode `0700` and initialize it with `secretary-memory init`.
+2. Generate reviewed entries into a separate review directory.
+3. Back up each client file that already exists. Merge only the reviewed MCP server, hooks, and instruction section. Do not overwrite a whole settings file or leave pilot and normal hooks active for the same lifecycle event.
+4. Start a client from the target project's real directory. Before recording real work, use that client to call `status` and verify that it reports the selected data root.
+
+```sh
+export SECRETARY_MEMORY_TARGET_PROJECT=/absolute/path/to/the/real-target-project
+export SECRETARY_MEMORY_DATA_ROOT=/absolute/canonical/path/secretary-memory-data
+export SECRETARY_MEMORY_REVIEW_DIR=/absolute/canonical/path/secretary-memory-review
+mkdir -m 700 -p "$SECRETARY_MEMORY_DATA_ROOT"
+secretary-memory --root "$SECRETARY_MEMORY_DATA_ROOT" init
+secretary-memory setup \
+  --root "$SECRETARY_MEMORY_DATA_ROOT" \
+  --review-dir "$SECRETARY_MEMORY_REVIEW_DIR" \
+  --target-project "$SECRETARY_MEMORY_TARGET_PROJECT"
+```
+
+`setup` does not modify a client configuration. It creates the review directory with mode `0700` when it does not exist and refuses to overwrite review files that are already there. To see the result of merging into files you already have, pass them with `--existing-claude-settings <path>` and `--existing-codex-hooks <path>`: other hooks and settings in those files are kept, and an earlier Secretary Memory handler for the same client is replaced rather than duplicated.
+
+Review the files, then merge their selected entries into these project-scoped locations:
+
+- `codex-config.toml`: `<target-project>/.codex/config.toml`
+- `codex-hooks.json`: `<target-project>/.codex/hooks.json`
+- `claude-settings.json`: `<target-project>/.claude/settings.json`
+- `claude-mcp.json`: `<target-project>/.mcp.json`
+- `memory-rules.md`: `AGENTS.md` for Codex or `CLAUDE.md` for Claude Code
+
+`codex-hooks.json` already has the required `{"hooks": ...}` wrapper. `codex-config.toml` is a usable `[mcp_servers.secretary-memory]` entry with program arguments encoded as TOML strings. Do not replace unrelated settings or hooks when merging.
+
+The generated commands contain the absolute path of the Node.js binary that ran `setup` and of the installed package. After you switch Node.js versions, or reinstall the package under a different prefix, run `setup` again and replace the old entries; do not leave two Secretary Memory integrations enabled.
+
+From the target project's real directory, start Codex with `codex` and complete its normal project-trust review. Then call the `secretary-memory` MCP `status` tool and confirm the returned data root equals `$SECRETARY_MEMORY_DATA_ROOT`.
+
+For an explicit Claude Code read-back, run this command from the same target-project directory and call `status` in the new session. The `--restricted` option was confirmed with Claude Code 2.1.336; use a recent version if that option is desired.
+
+```sh
+claude --restricted \
+  --settings .claude/settings.json \
+  --mcp-config .mcp.json \
+  --strict-mcp-config
+```
+
+The `status` response from either launched client is the read-back check for the selected root; a local `secretary-memory status` command alone is not enough.
+
+## Runtime contract
+
+`SessionStart` injects bounded, untrusted JSON from the ledger: current-project unfinished records in `open`, their omitted count in `open_not_shown`, and other-project unfinished count in `other_projects_open`. `UserPromptSubmit` issues a request ID. Supported `Write`, `Edit`, patch, and verified commit observations carry a work sequence, but they do not create a completed task by themselves. A verified outcome must use `remember` with the request ID and the current `covers_work_seq` from `status`.
+
+When another program starts a child conversation, set `SECRETARY_MEMORY_CHILD=1` in its environment, for example `SECRETARY_MEMORY_CHILD=1 <command>`. Its hooks provide no instructions or request ID, and its hook MCP rejects writes; read tools remain available. The parent verifies and records the result. Codex passes this variable to hooks, but its MCP server receives it only when the client configuration passes it through.
+
+The adapter stores its operational log at `<data>/.secretary-hooks.jsonl` and routing/state under `<data>/.secretary-hooks/`. Prompts, transcripts, and command output are not copied to this log. Hook input is limited to 64 KiB and output to 8 KiB. The ledger remains authoritative; `MEMORY.md` is regenerated from it.
+
+## Validate and remove
+
+Check the installation before client opt-in:
+
+```sh
+secretary-memory --version
+secretary-memory --root "$SECRETARY_MEMORY_DATA_ROOT" status
+```
+
+After opting in, validate a new session with a throwaway record, then inspect the data root's hook log and ledger. To remove the integration, delete only its MCP and hook entries from your client settings, then `npm uninstall -g secretary-memory`. Keep the data root unless you intentionally want to discard local records; `forget` is logical deletion, not physical erasure.
+
+## Recording guidance
+
+Record decisions as `event_type=decision` with chosen and rejected options and only stated reasons. Record a summarized `user_correction` when the user changes a task direction. Use `correct` only for factual corrections, and close work by recording `status=completed` with the same `subject_id`.
+
+When a tool, skill, or hook does not work as expected, record one factual `tool_feedback` event with `status=observed`, `subject_id=feedback-<tool>`, and the goal, input, result, and next action; do not record successful calls. This is distinct from automatic hook-generated `tool_observation` events.

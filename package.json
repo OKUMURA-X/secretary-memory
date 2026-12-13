@@ -1,0 +1,40 @@
+{
+  "name": "secretary-memory",
+  "version": "0.2.3",
+  "description": "Append-only local memory ledger with an MCP server and lifecycle hooks for Codex and Claude Code",
+  "keywords": [
+    "mcp",
+    "memory",
+    "agent-memory",
+    "claude-code",
+    "codex",
+    "hooks",
+    "ledger"
+  ],
+  "license": "MIT",
+  "author": "U-HCOM (https://github.com/OKUMURA-X)",
+  "type": "module",
+  "files": [
+    "dist/src",
+    "README.md",
+    "AUTONOMOUS.md",
+    "PILOT.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "secretary-memory": "dist/src/cli.js",
+    "secretary-hooks": "dist/src/hooks_cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "test:parity": "npm run build && node --test dist/test/parity.test.js",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.0.2"
+  }
+}
