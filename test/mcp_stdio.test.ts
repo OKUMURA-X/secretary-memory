@@ -196,7 +196,9 @@ test("pilot status publishes and enforces its open limit", {
       ["uv", ["run", "--offline", "--python", "3.14.9", "python", PYTHON_HOOKS, "--root", root, "--client", "codex", "--project", project, "serve"]],
       [process.execPath, [HOOKS, "--root", root, "--client", "codex", "--project", project, "serve"]],
     ];
+    const errors: Array<Map<number, unknown>> = [];
     for (const [executable, args] of launches) {
+      const errorsByLimit = new Map<number, unknown>();
       const listed = await runServer(executable, args, [...initialize, request(2, "tools/list")]);
       assert.equal(listed.code, 0, listed.stderr);
       const tools = toolList(listed.messages.find((message) => message.id === 2) as RpcMessage) as Array<{ name: string; inputSchema: { properties: Record<string, unknown> } }>;
@@ -223,12 +225,15 @@ test("pilot status publishes and enforces its open limit", {
         const response = result.messages.find((message) => message.id === 2);
         if (expected === undefined) {
           assert.ok(response?.result?.isError || response?.error);
+          errorsByLimit.set(arguments_.open_limit, response?.result ?? response?.error);
         } else {
           const content = response?.result?.structuredContent as { open_limit: number };
           assert.equal(content.open_limit, expected);
         }
       }
+      errors.push(errorsByLimit);
     }
+    assert.deepEqual(errors[0], errors[1]);
   } finally {
     rmSync(parent, { recursive: true, force: true });
   }

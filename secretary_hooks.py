@@ -1040,7 +1040,7 @@ class Pilot:
         @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, openWorldHint=False))
         def status(
             request_id: str | None = None,
-            open_limit: int = Field(default=50, ge=1, le=200),
+            open_limit: int = Field(default=50, json_schema_extra={"minimum": 1, "maximum": 200}),
         ) -> dict[str, Any]:
             """Return bounded current-request coverage state for this client/project."""
             if not isinstance(open_limit, int) or isinstance(open_limit, bool) or not 1 <= open_limit <= 200:

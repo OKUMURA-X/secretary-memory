@@ -29,8 +29,8 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test dist/test/*.test.js",
-    "test:parity": "npm run build && node --test dist/test/parity.test.js",
+    "test": "npm run build && node --import ./test/setup.mjs --test dist/test/*.test.js",
+    "test:parity": "npm run build && node --import ./test/setup.mjs --test dist/test/parity.test.js",
     "prepack": "npm run build"
   },
   "devDependencies": {

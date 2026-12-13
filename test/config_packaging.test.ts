@@ -18,7 +18,7 @@ import test from "node:test";
 type ConfigModule = {
   hooks(existing: Record<string, unknown>, client: string, root: string): Record<string, unknown>;
   server(client: string, root: string): { command: string; args: string[] };
-  claudeSettings(existing: Record<string, unknown>, root: string, disableClaudeMem?: boolean): Record<string, unknown>;
+  claudeSettings(existing: Record<string, unknown>, root: string): Record<string, unknown>;
   memoryRules(existing: string): string;
 };
 
@@ -163,11 +163,10 @@ test("Claude settings preserve unrelated values and generated memory rules are i
   const config = await configModule();
   const settings = config.claudeSettings({
     permissions: { deny: ["Bash(rm *)"] },
-    enabledPlugins: { "claude-mem@thedotmack": true, other: true },
-  }, "/synthetic/data", true) as Record<string, Record<string, unknown>>;
+    enabledPlugins: { other: true },
+  }, "/synthetic/data") as Record<string, Record<string, unknown>>;
   assert.deepEqual((settings.permissions as { deny: string[] }).deny, ["Bash(rm *)"]);
   assert.equal((settings.enabledPlugins as Record<string, boolean>).other, true);
-  assert.equal((settings.enabledPlugins as Record<string, boolean>)["claude-mem@thedotmack"], false);
   const source = "# Rules\n\n## 記憶\nold recorder\n\n# Communication Rules\nkeep me\n";
   const rules = config.memoryRules(source);
   assert.match(rules, /## 記憶\nold recorder/);
@@ -355,7 +354,7 @@ test("pilot generated SessionStart command starts the isolated hook", () => {
 test("npm package installs global binaries without publishing source or Python files", () => {
   const temporary = realpathSync(mkdtempSync(join(tmpdir(), "secretary-memory-package-")));
   try {
-    execFileSync("npm", ["pack", "--pack-destination", temporary], {
+    execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", temporary], {
       env: { ...process.env, NPM_CONFIG_CACHE: join(temporary, "npm-cache") },
       stdio: "pipe",
     });

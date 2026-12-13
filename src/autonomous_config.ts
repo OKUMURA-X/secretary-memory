@@ -180,7 +180,7 @@ export function hooks(existing: Value, client: string, root: string): Value {
   return result;
 }
 
-export function claudeSettings(existing: Value, root: string, disableClaudeMem = false): Value {
+export function claudeSettings(existing: Value, root: string): Value {
   const result = copy(existing);
   result.hooks = hooks((existing.hooks as Value | undefined) ?? {}, "claude", root);
   const permissions = result.permissions && typeof result.permissions === "object"
@@ -195,11 +195,6 @@ export function claudeSettings(existing: Value, root: string, disableClaudeMem =
   }
   permissions.allow = allow;
   result.permissions = permissions;
-  if (disableClaudeMem) {
-    const plugins = (result.enabledPlugins as Value | undefined) ?? {};
-    plugins["claude-mem@thedotmack"] = false;
-    result.enabledPlugins = plugins;
-  }
   return result;
 }
 

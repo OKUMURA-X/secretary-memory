@@ -114,7 +114,7 @@ def hooks(existing: dict, client: str, root: Path) -> dict:
     return result
 
 
-def claude_settings(existing: dict, root: Path, *, disable_claude_mem: bool = False) -> dict:
+def claude_settings(existing: dict, root: Path) -> dict:
     result = deepcopy(existing)
     result["hooks"] = hooks(existing.get("hooks", {}), "claude", root)
     allowed = result.setdefault("permissions", {}).setdefault("allow", [])
@@ -122,8 +122,6 @@ def claude_settings(existing: dict, root: Path, *, disable_claude_mem: bool = Fa
         rule = f"mcp__secretary-memory__{name}"
         if rule not in allowed:
             allowed.append(rule)
-    if disable_claude_mem:
-        result.setdefault("enabledPlugins", {})["claude-mem@thedotmack"] = False
     return result
 
 

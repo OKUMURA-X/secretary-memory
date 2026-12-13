@@ -49,11 +49,10 @@ class AutonomousConfigTests(unittest.TestCase):
         self.assertEqual(1, sum("matcher" not in group for group in new["Stop"]))
 
     def test_permissions_and_other_plugins_are_preserved(self):
-        old = {"permissions": {"deny": ["Bash(rm *)"]}, "enabledPlugins": {"claude-mem@thedotmack": True, "other": True}}
-        new = claude_settings(old, Path("/synthetic/data"), disable_claude_mem=True)
+        old = {"permissions": {"deny": ["Bash(rm *)"]}, "enabledPlugins": {"other": True}}
+        new = claude_settings(old, Path("/synthetic/data"))
         self.assertEqual(old["permissions"]["deny"], new["permissions"]["deny"])
         self.assertTrue(new["enabledPlugins"]["other"])
-        self.assertFalse(new["enabledPlugins"]["claude-mem@thedotmack"])
         self.assertNotIn("mcp__secretary-memory__forget", new["permissions"]["allow"])
         for event in (*EVENTS, "PostToolUseFailure"):
             self.assertEqual(1, sum("secretary_hooks.py" in h.get("command", "")
