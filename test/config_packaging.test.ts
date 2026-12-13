@@ -358,7 +358,7 @@ test("npm package installs global binaries without publishing source or Python f
       env: { ...process.env, NPM_CONFIG_CACHE: join(temporary, "npm-cache") },
       stdio: "pipe",
     });
-    const archive = join(temporary, "secretary-memory-0.2.4.tgz");
+    const archive = join(temporary, "secretary-memory-0.2.5.tgz");
     const files = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split("\n");
     const includesExcludedFile = files.some((file) => {
       return file.startsWith("package/src/") || file.startsWith("package/test/") || file.endsWith(".py");

@@ -1,6 +1,6 @@
 {
   "name": "secretary-memory",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Append-only local memory ledger with an MCP server and lifecycle hooks for Codex and Claude Code",
   "keywords": [
     "mcp",
