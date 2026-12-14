@@ -110,7 +110,10 @@ function nodeHandler(value: unknown, expected: string[], client: string): boolea
     && isAbsolute(words[0] as string)
     && basename(words[0] as string) === "node"
     && isAbsolute(words[1] as string)
-    && (words[1] as string).endsWith("/secretary-memory/dist/src/hooks_cli.js")
+    && (
+      (words[1] as string).endsWith("/secretary-memory/dist/src/hooks_cli.js")
+      || (words[1] as string).endsWith("/skills/secretary-memory/runtime/src/hooks_cli.js")
+    )
     && words[2] === "--production"
     && words[3] === "--root"
     && Boolean(words[4])

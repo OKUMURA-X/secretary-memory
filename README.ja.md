@@ -39,16 +39,23 @@ Secretary Memory は、2つの経路でクライアントとつながります�
 - Claude Code か Codex、または両方
 - 開発は macOS で行っています。ほかの環境では確認していません。
 
-## インストール
+## Skills CLI で入れる
+
+こちらを新しい利用者向けの入口にします。スキルと一緒に実行用のファイルが入るので、`secretary-memory` を別途 npm で入れたり公開したりする必要はありません。
 
 ```sh
-npm install -g secretary-memory
-secretary-memory --version
+npx skills add OKUMURA-X/secretary-memory -g
 ```
 
-コマンドが2つ入ります。`secretary-memory` は台帳の操作と、クライアント用の設定の生成に使います。`secretary-hooks` はクライアントがフックと MCP のために実行するもので、自分で呼ぶことはありません。
+エージェントを再起動してから、「**秘書のセットアップをして**」または「**Set up Secretary Memory**」と頼んでください。スキルは、確認用の設定を出す導入手順と、本番設定への明示的な同意を案内します。データ、確認用のファイル、バックアップは、インストールされたスキルのフォルダの外に置いてください。`npx skills update` がそのフォルダを置き換えるためです。
 
-## はじめかた
+実行用のファイルを更新するときは `npx skills update` を実行し、エージェントを再起動して MCP の `status` で同じデータのフォルダを確認します。外すときは、先にクライアント設定から Secretary Memory の MCP、フック、指示だけを外し、その後で `npx skills remove secretary-memory -g` を実行します。データのフォルダは、捨てると決めるまで残ります。
+
+## npm を使う既存環境
+
+すでに npm で入れている環境は、今の `secretary-memory` と `secretary-hooks` を使い続けられます。新しく入れるときは上の Skills CLI を使い、npm を別途入れません。
+
+## npm を使う既存環境のはじめかた
 
 データを置くフォルダを、プロジェクトの checkout の外に決めます。そのフォルダを作り、プロジェクト1つ分の設定を生成します。
 
@@ -79,6 +86,8 @@ secretary-memory setup \
 取り込んだら、そのプロジェクトで新しいセッションを始め、エージェントに `status` ツールを呼ばせます。返ってきたデータの置き場所が、作ったフォルダと同じなら準備は完了です。
 
 手順の詳細、フックの決まり、組み込みの外し方は [AUTONOMOUS.md](AUTONOMOUS.md) にあります。
+
+Skills CLI はグローバルコマンドを追加しません。シェルの例を実行するときは、`secretary-memory` を `node /absolute/path/to/secretary-memory/runtime/src/cli.js` に置き換えます。`/absolute/path/to/secretary-memory` は、インストールされたスキルの絶対パスです。通常は、エージェントにセットアップを頼みます。
 
 ## コマンドライン
 
@@ -122,7 +131,7 @@ secretary-memory --root "$DATA" tasks --start 2026-01-01 --end 2026-12-31 --time
 
 文書の取り込み、会話全体の保存、メールやカレンダーなど外部サービスとの接続は行いません。
 
-## アンインストール
+## npm の導入を外す
 
 クライアントの設定と指示のファイルから Secretary Memory の項目を外し、次を実行します。
 
@@ -136,6 +145,10 @@ npm uninstall -g secretary-memory
 
 - [AUTONOMOUS.md](AUTONOMOUS.md)：組み込みの詳しい手順、フックの決まり、動作の確認、外し方
 - [PILOT.md](PILOT.md)：実際の設定に触れずにフックを試せる、使い捨ての環境
+
+## Skills bundle を保守するとき
+
+実行用のソースを変えたら、保守する人は `npm run build:skill` を実行します。生成された `skills/secretary-memory/runtime/src/*.js` と `skills/secretary-memory/package.json` をスキルと一緒に Git で追跡します。これらの生成ファイルは手で直しません。
 
 ## ライセンス
 

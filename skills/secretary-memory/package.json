@@ -1,0 +1,9 @@
+{
+  "name": "secretary-memory-skill-runtime",
+  "private": true,
+  "type": "module",
+  "version": "0.2.7",
+  "engines": {
+    "node": ">=24"
+  }
+}
