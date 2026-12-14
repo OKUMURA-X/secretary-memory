@@ -39,16 +39,23 @@ The hooks never mark a task as completed by themselves. The generated instructio
 - Claude Code, Codex, or both
 - Developed on macOS. Other platforms are untested.
 
-## Install
+## Install with Skills CLI
+
+This is the recommended user path. It installs the bundled runtime with the skill; it does not install or publish `secretary-memory` as a separate npm package.
 
 ```sh
-npm install -g secretary-memory
-secretary-memory --version
+npx skills add OKUMURA-X/secretary-memory -g
 ```
 
-The package installs two commands. `secretary-memory` manages the ledger and generates client settings. `secretary-hooks` is what the client runs for hooks and MCP; you do not call it yourself.
+Restart your agent, then ask it: **"Set up Secretary Memory"** or **"秘書のセットアップをして"**. The skill uses its bundled Node.js runtime and guides a reviewable, opt-in setup. Keep the data root, review files, and backups outside the installed skill directory: `npx skills update` can replace that directory.
 
-## Quick start
+To update the bundled runtime, run `npx skills update`, restart the agent, and have it call MCP `status` to verify the existing data root. To remove the integration, first remove only its MCP, hook, and instruction entries from client settings, then run `npx skills remove secretary-memory -g`. The data root remains unless you deliberately delete it.
+
+## npm compatibility
+
+Existing npm installations can keep their current `secretary-memory` and `secretary-hooks` commands. New users should use Skills CLI above; do not add a separate npm installation.
+
+## Quick start for existing npm installations
 
 Pick a data directory outside any project checkout, then create it and generate the settings for one project:
 
@@ -79,6 +86,8 @@ Merge only the entries for the client you use, and keep your other hooks and set
 Then start a new session in the project and ask the agent to call the `status` tool. The data root it reports should be the directory you created.
 
 [AUTONOMOUS.md](AUTONOMOUS.md) has the full procedure, the hook contract, and how to remove the integration.
+
+Skills CLI does not add a global binary. When a shell example is needed, replace `secretary-memory` with `node /absolute/path/to/secretary-memory/runtime/src/cli.js`, where the absolute path is the installed skill directory. Normally, ask the agent to set it up instead.
 
 ## Command line
 
@@ -122,7 +131,7 @@ The data root is plain local storage. It is not encrypted and not backed up; do 
 
 It does not ingest documents, capture a whole conversation, or connect to email, calendars, or any other service.
 
-## Uninstall
+## Remove npm installation
 
 Remove the Secretary Memory entries from your client settings and instruction file, then:
 
@@ -136,6 +145,10 @@ The data root stays where it is. Delete it only if you want to discard your reco
 
 - [AUTONOMOUS.md](AUTONOMOUS.md): setup in detail, the hook contract, validation, and removal
 - [PILOT.md](PILOT.md): a disposable sandbox for trying the hooks without touching your real settings
+
+## Maintaining the Skills bundle
+
+Maintainers run `npm run build:skill` after changing the runtime source. Commit the generated `skills/secretary-memory/runtime/src/*.js` files and `skills/secretary-memory/package.json` with the skill; do not edit those bundled files by hand.
 
 ## License
 

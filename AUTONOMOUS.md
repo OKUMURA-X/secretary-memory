@@ -4,7 +4,9 @@ The hook adapter is opt-in for normal use. This guide is separate from the dispo
 
 ## Prepare and review
 
-Install the package first (see the Install section of [README.md](README.md); Node.js 24 or later).
+For a new installation, first add the Skills CLI bundle with `npx skills add OKUMURA-X/secretary-memory -g` and ask the agent to set up Secretary Memory. The bundled runtime requires Node.js 24 or later; do not install `secretary-memory` from npm separately. Existing npm installations can continue to use the commands below.
+
+The commands below use the existing npm binary. With Skills CLI and no global binary, replace each `secretary-memory` with `node /absolute/path/to/secretary-memory/runtime/src/cli.js`, using the installed skill directory.
 
 Use project-scoped settings by default. The data root must be an absolute, canonical, non-symlink directory outside the target project and outside the installed package. Do not put it in `.codex`, `.claude`, or another client-configuration directory.
 
@@ -37,7 +39,7 @@ Review the files, then merge their selected entries into these project-scoped lo
 
 `codex-hooks.json` already has the required `{"hooks": ...}` wrapper. `codex-config.toml` is a usable `[mcp_servers.secretary-memory]` entry with program arguments encoded as TOML strings. Do not replace unrelated settings or hooks when merging.
 
-The generated commands contain the absolute path of the Node.js binary that ran `setup` and of the installed package. After you switch Node.js versions, or reinstall the package under a different prefix, run `setup` again and replace the old entries; do not leave two Secretary Memory integrations enabled.
+The generated commands contain the absolute path of the Node.js binary that ran `setup` and of the bundled runtime. Keep the data root, review directory, and backups outside the skill directory because `npx skills update` can replace that directory. After you switch Node.js versions, change the data/project paths, or move an npm installation, run `setup` again and replace the old entries; do not leave two Secretary Memory integrations enabled, including older global npm hooks.
 
 From the target project's real directory, start Codex with `codex` and complete its normal project-trust review. Then call the `secretary-memory` MCP `status` tool and confirm the returned data root equals `$SECRETARY_MEMORY_DATA_ROOT`.
 
@@ -69,7 +71,7 @@ secretary-memory --version
 secretary-memory --root "$SECRETARY_MEMORY_DATA_ROOT" status
 ```
 
-After opting in, validate a new session with a throwaway record, then inspect the data root's hook log and ledger. To remove the integration, delete only its MCP and hook entries from your client settings, then `npm uninstall -g secretary-memory`. Keep the data root unless you intentionally want to discard local records; `forget` is logical deletion, not physical erasure.
+After opting in, validate a new session with a throwaway record, then inspect the data root's hook log and ledger. To update a Skills CLI installation, run `npx skills update`, restart the client, and repeat the `status` read-back. To remove a Skills CLI installation, delete only its MCP and hook entries from your client settings, then run `npx skills remove secretary-memory -g`. For an existing npm installation, use `npm uninstall -g secretary-memory` instead. Keep the data root unless you intentionally want to discard local records; `forget` is logical deletion, not physical erasure.
 
 ## Recording guidance
 

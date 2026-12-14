@@ -88,7 +88,7 @@ test("hooks replaces a prior Node handler only from this package", async () => {
 
 test("hooks replaces an installed handler after Node and package paths change", async () => {
   const config = await configModule();
-  const oldCommand = [
+  const oldNpmCommand = [
     "/old/node/bin/node",
     "/old/node_modules/secretary-memory/dist/src/hooks_cli.js",
     "--production",
@@ -98,14 +98,19 @@ test("hooks replaces an installed handler after Node and package paths change", 
     "codex",
     "handle",
   ].join(" ");
-  const otherClient = oldCommand.replace("--client codex", "--client claude");
-  const otherEntrypoint = oldCommand.replace(
+  const oldSkillsCommand = oldNpmCommand.replace(
+    "/old/node_modules/secretary-memory/dist/src/hooks_cli.js",
+    "/old/.codex/skills/secretary-memory/runtime/src/hooks_cli.js",
+  );
+  const otherClient = oldNpmCommand.replace("--client codex", "--client claude");
+  const otherEntrypoint = oldNpmCommand.replace(
     "/old/node_modules/secretary-memory/dist/src/hooks_cli.js",
     "/other/hooks_cli.js",
   );
-  const wrongTerminal = oldCommand.replace(/ handle$/u, " serve");
+  const wrongTerminal = oldNpmCommand.replace(/ handle$/u, " serve");
   const existing = { Stop: [{ hooks: [
-    { command: oldCommand },
+    { command: oldNpmCommand },
+    { command: oldSkillsCommand },
     { command: otherClient },
     { command: otherEntrypoint },
     { command: wrongTerminal },
@@ -115,7 +120,8 @@ test("hooks replaces an installed handler after Node and package paths change", 
   const second = config.hooks(first, "codex", "/new/data");
   const commands = (first.Stop[0]?.hooks as Array<{ command: string }>).map((handler) => handler.command);
 
-  assert.equal(commands.includes(oldCommand), false);
+  assert.equal(commands.includes(oldNpmCommand), false);
+  assert.equal(commands.includes(oldSkillsCommand), false);
   assert.equal(commands.includes(otherClient), true);
   assert.equal(commands.includes(otherEntrypoint), true);
   assert.equal(commands.includes(wrongTerminal), true);

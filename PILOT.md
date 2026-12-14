@@ -2,7 +2,9 @@
 
 The pilot creates review-only configuration for synthetic work. It does not install hooks, change user settings, or use an existing ledger. The generated workspace and data root are disposable and must not be used for normal work.
 
-Install the package first (see the Install section of [README.md](README.md)).
+For a new installation, add the Skills CLI bundle first (see [README.md](README.md)); it includes the runtime used below. Existing npm installations can use their current command.
+
+The command below uses the existing npm binary. With Skills CLI and no global binary, use `node /absolute/path/to/secretary-memory/runtime/src/cli.js pilot --destination "$HOME/secretary-memory-pilot"`, using the installed skill directory.
 
 ```sh
 secretary-memory pilot --destination "$HOME/secretary-memory-pilot"
