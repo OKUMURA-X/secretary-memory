@@ -11,6 +11,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +25,7 @@ import {
   Store,
   UnsafePathError,
   ValidationError,
+  withDirectoryLock,
 } from "../src/secretary_memory.js";
 import { pythonAvailable } from "./python_available.js";
 
@@ -627,8 +629,50 @@ test("reclaims a lock directory whose recorded owner no longer exists", () => {
   withRoot((_root, store) => {
     mkdirSync(store.lockPath);
     writeFileSync(join(store.lockPath, "pid"), "99999999\n", "utf8");
+    const startedAt = Date.now();
     remember(store, { id: "after-stale-lock" });
+    assert.ok(Date.now() - startedAt < 1_000);
     assert.equal(store.status().event_count, 1);
+    assert.equal(existsSync(store.lockPath), false);
+  });
+});
+
+test("reclaims an old lock with an empty pid", () => {
+  withRoot((_root, store) => {
+    mkdirSync(store.lockPath);
+    writeFileSync(join(store.lockPath, "pid"), "", "utf8");
+    utimesSync(store.lockPath, new Date(0), new Date(0));
+    const startedAt = Date.now();
+    const result = withDirectoryLock(store.lockPath, () => new Error("timed out"), () => "acquired");
+    assert.ok(Date.now() - startedAt < 1_000);
+    assert.equal(result, "acquired");
+    assert.equal(existsSync(store.lockPath), false);
+  });
+});
+
+test("reclaims an old lock without a pid file", () => {
+  withRoot((_root, store) => {
+    mkdirSync(store.lockPath);
+    utimesSync(store.lockPath, new Date(0), new Date(0));
+    const startedAt = Date.now();
+    const result = withDirectoryLock(store.lockPath, () => new Error("timed out"), () => "acquired");
+    assert.ok(Date.now() - startedAt < 1_000);
+    assert.equal(result, "acquired");
+    assert.equal(existsSync(store.lockPath), false);
+  });
+});
+
+test("waits before reclaiming a new lock with an empty pid", () => {
+  withRoot((_root, store) => {
+    mkdirSync(store.lockPath);
+    writeFileSync(join(store.lockPath, "pid"), "", "utf8");
+    const startedAt = Date.now();
+    const result = withDirectoryLock(store.lockPath, () => new Error("timed out"), () => "acquired");
+    const elapsed = Date.now() - startedAt;
+    assert.ok(elapsed >= 1_500);
+    assert.ok(elapsed < 10_000);
+    assert.equal(result, "acquired");
+    assert.equal(existsSync(store.lockPath), false);
   });
 });
 

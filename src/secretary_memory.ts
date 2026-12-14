@@ -36,6 +36,7 @@ const STATUSES = new Set(["observed", "open", "active", "in_progress", "pending"
    "archived"]);
 const OPEN = new Set(["open", "active", "in_progress", "pending"]);
 const VIEW_PREFIX = "<!-- secretary-memory projection sha256:";
+const INVALID_PID_LOCK_GRACE_MS = 2_000;
 
 export class MemoryError extends Error {}
 export class ValidationError extends MemoryError {}
@@ -50,15 +51,34 @@ export function withDirectoryLock<T>(
   callback: () => T,
 ): T {
   const deadline = Date.now() + 10_000;
-  const ownerIsAlive = (): boolean | undefined => {
+  const lockOwnerState = (): "alive" | "dead" | "invalid" | "unknown" => {
     try {
       const pid = Number(readFileSync(`${lockPath}/pid`, "utf8").trim());
-      if (!Number.isInteger(pid) || pid <= 0) return undefined;
+      if (!Number.isInteger(pid) || pid <= 0) return "invalid";
       process.kill(pid, 0);
-      return true;
+      return "alive";
     } catch (error: unknown) {
       const code = (error as NodeJS.ErrnoException).code;
-      return code === "ESRCH" ? false : undefined;
+      if (code === "ENOENT") return "invalid";
+      return code === "ESRCH" ? "dead" : "unknown";
+    }
+  };
+  const invalidLockHasExpired = (): boolean | undefined => {
+    try {
+      return Date.now() - statSync(lockPath).mtimeMs >= INVALID_PID_LOCK_GRACE_MS;
+    } catch (error: unknown) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    }
+  };
+  const reclaimLock = (): void => {
+    const stalePath = `${lockPath}.stale-${randomUUID()}`;
+    try {
+      renameSync(lockPath, stalePath);
+      rmSync(stalePath, { recursive: true, force: true });
+    } catch (error: unknown) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "EEXIST") throw error;
     }
   };
   while (true) {
@@ -69,15 +89,11 @@ export function withDirectoryLock<T>(
       break;
     } catch (error: unknown) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      if (ownerIsAlive() === false) {
-        const stalePath = `${lockPath}.stale-${randomUUID()}`;
-        try {
-          renameSync(lockPath, stalePath);
-          rmSync(stalePath, { recursive: true, force: true });
-        } catch (staleError: unknown) {
-          const staleCode = (staleError as NodeJS.ErrnoException).code;
-          if (staleCode !== "ENOENT" && staleCode !== "EEXIST") throw staleError;
-        }
+      const owner = lockOwnerState();
+      const invalidLockExpired = owner === "invalid" ? invalidLockHasExpired() : false;
+      if (invalidLockExpired === undefined) continue;
+      if (owner === "dead" || invalidLockExpired) {
+        reclaimLock();
       }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
     }
