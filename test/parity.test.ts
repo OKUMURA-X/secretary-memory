@@ -1221,6 +1221,21 @@ test("Python and TypeScript agree for supported hook lifecycle inputs", () => {
         session_id: "environment-child",
         prompt: "PROMPT-MARKER-MUST-NOT-PERSIST",
       }, false, true, { SECRETARY_MEMORY_CHILD: "1" });
+      for (const prefix of ["mcp__secretary_memory__", "mcp__secretary-memory__"]) {
+        for (const write of ["remember", "correct", "forget"]) {
+          compare(`${client} agent child ${prefix}${write}`, client, {
+            hook_event_name: "PreToolUse",
+            session_id: "child-write",
+            agent_id: "child",
+            tool_name: `${prefix}${write}`,
+          });
+          compare(`${client} environment child ${prefix}${write}`, client, {
+            hook_event_name: "PreToolUse",
+            session_id: "environment-child-write",
+            tool_name: `${prefix}${write}`,
+          }, false, true, { SECRETARY_MEMORY_CHILD: "1" });
+        }
+      }
       compare(`${client} PreCompact`, client, { hook_event_name: "PreCompact", session_id: "s1", turn_id: "t1" });
       compare(`${client} SessionEnd`, client, { hook_event_name: "SessionEnd", session_id: "s1", turn_id: "t1" });
       compare(`${client} unknown event`, client, { hook_event_name: "Unknown", session_id: "s1" });
@@ -2087,6 +2102,7 @@ function pythonCodexToml(root: string): string {
     "print('[mcp_servers.secretary-memory]')",
     "print(f\"command = {json.dumps(server['command'])}\")",
     "print(f\"args = {json.dumps(server['args'])}\")",
+    "print(f\"env_vars = {json.dumps(server['env_vars'])}\")",
   ].join("\n");
   return execFileSync(
     "uv",

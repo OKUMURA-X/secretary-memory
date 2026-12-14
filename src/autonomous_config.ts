@@ -203,6 +203,7 @@ export function codexServer(root: string): Value {
     ...server("codex", root),
     startup_timeout_sec: 30,
     tool_timeout_sec: 180,
+    env_vars: ["SECRETARY_MEMORY_CHILD"],
     default_tools_approval_mode: "writes",
     tools: Object.fromEntries(AUTO_TOOLS.map((name) => [name, { approval_mode: "approve" }])),
   };

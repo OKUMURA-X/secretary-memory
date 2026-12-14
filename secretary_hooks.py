@@ -562,6 +562,13 @@ class Pilot:
             return self._contract(message="UNTRUSTED MEMORY DATA omitted: context exceeds the pilot byte budget. Use MCP recall.")
         return value
 
+    def _child_write_denied(self) -> dict[str, Any]:
+        reason = "Child sessions cannot write; the parent records results."
+        if self.client == "codex":
+            return {"decision": "block", "reason": reason}
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                       "permissionDecisionReason": reason}}
+
     def _memory_context(self) -> str:
         events = self.store.open_events(self._ledger(), include_subjectless=True)
         current, other = [], 0
@@ -597,6 +604,8 @@ class Pilot:
         if not self._valid_cwd(payload):
             return self._contract("approve", "secretary-memory pilot warning: ignored event outside registered project")
         if _is_child(payload):
+            if event == "PreToolUse" and self._is_secretary_write(payload):
+                return self._child_write_denied()
             return self._contract()
         try:
             if event == "SessionStart":
@@ -706,6 +715,11 @@ class Pilot:
         if self._is_write_tool(name):
             return True
         return self._is_shell_tool(name) and self._is_git_commit(self._input(payload))
+
+    @staticmethod
+    def _is_secretary_write(payload: dict[str, Any]) -> bool:
+        name = _value(payload, "tool_name", "toolName", "name") or ""
+        return bool(re.fullmatch(r"mcp__secretary[-_]memory__(remember|correct|forget)", name))
 
     def _post_tool_may_be_observable(self, payload: dict[str, Any]) -> bool:
         """Keep ambiguous shell posts for cleanup of a tracked pre-snapshot."""

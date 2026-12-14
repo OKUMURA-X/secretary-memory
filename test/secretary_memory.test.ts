@@ -402,6 +402,9 @@ test("CLI help lists the supported commands, their arguments, and shared setting
       assert.match(result.stdout, /SECRETARY_MEMORY_DIR/);
       assert.match(result.stdout, /SECRETARY_ONTOLOGY_ENABLED/);
       assert.match(result.stdout, /SECRETARY_MEMORY_CHILD/);
+      assert.match(result.stdout, /Built-in children need no setting/);
+      assert.match(result.stdout, /Set to 1 for external child conversations/);
+      assert.match(result.stdout, /If hooks are disabled, built-in children are not blocked/);
       assert.match(result.stdout, /SECRETARY_MEMORY_DEBUG/);
     }
     for (const command of expected.keys()) {

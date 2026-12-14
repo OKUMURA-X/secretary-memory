@@ -230,6 +230,10 @@ test("setup writes only review artifacts and pilot creates an isolated bundle", 
     const hook = claude.hooks.SessionStart[0].hooks[0].command as string;
     assert.match(hook, /dist\/src\/hooks_cli\.js/);
     assert.equal(hook.includes(root), true);
+    assert.match(
+      readFileSync(join(review, "codex-config.toml"), "utf8"),
+      /^env_vars = \["SECRETARY_MEMORY_CHILD"\]$/mu,
+    );
 
     const created = JSON.parse(execFileSync(process.execPath, [
       cli,

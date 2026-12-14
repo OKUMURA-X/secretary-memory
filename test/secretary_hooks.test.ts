@@ -606,6 +606,50 @@ test("ignores environment-marked child activity without persistent changes", () 
   });
 });
 
+test("blocks child secretary-memory writes without persisting child hook state", () => {
+  withWorkspace((root, project) => {
+    const writes = ["remember", "correct", "forget"];
+    const prefixes = ["mcp__secretary_memory__", "mcp__secretary-memory__"];
+    for (const client of ["codex", "claude"] as const) {
+      for (const prefix of prefixes) {
+        for (const write of writes) {
+          const event = payload("PreToolUse", project, { tool_name: `${prefix}${write}` });
+          const byAgent = invoke(root, project, client, { ...event, agent_id: "child-agent" }).output;
+          const byEnvironment = invoke(root, project, client, event, false, {
+            SECRETARY_MEMORY_CHILD: "1",
+          }).output;
+          for (const output of [byAgent, byEnvironment]) {
+            if (client === "codex") {
+              assert.equal(output.decision, "block");
+              assert.equal(typeof output.reason, "string");
+            } else {
+              const specific = output.hookSpecificOutput as Record<string, unknown>;
+              assert.equal(specific.hookEventName, "PreToolUse");
+              assert.equal(specific.permissionDecision, "deny");
+              assert.equal(typeof specific.permissionDecisionReason, "string");
+            }
+          }
+        }
+      }
+      for (const tool_name of ["mcp__secretary_memory__status", "mcp__secretary-memory__recall"]) {
+        assert.deepEqual(
+          invoke(root, project, client, payload("PreToolUse", project, { tool_name }), false, {
+            SECRETARY_MEMORY_CHILD: "1",
+          }).output,
+          {},
+        );
+      }
+      assert.deepEqual(invoke(root, project, client, payload("SessionStart", project), false, {
+        SECRETARY_MEMORY_CHILD: "1",
+      }).output, {});
+      assert.deepEqual(invoke(root, project, client, payload("PreToolUse", project, {
+        tool_name: "mcp__secretary_memory__remember",
+      })).output, {});
+    }
+    assert.deepEqual(readdirSync(root), ["sources"]);
+  });
+});
+
 test("does not persist empty or oversized prompt input", () => {
   withWorkspace((root, project) => {
     for (const prompt of ["", "x".repeat(64 * 1024)]) {

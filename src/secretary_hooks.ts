@@ -614,6 +614,18 @@ export class Pilot {
     return output;
   }
 
+  private childWriteDenied(): Payload {
+    const reason = "Child sessions cannot write; the parent records results.";
+    if (this.client === "codex") return { decision: "block", reason };
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: reason,
+      },
+    };
+  }
+
   private memoryContext(): string {
     const snapshot = this.store.ledgerSnapshot();
     const events = this.store.openEvents(snapshot.events, true);
@@ -685,6 +697,11 @@ export class Pilot {
   private preToolIsObservable(payload: Payload): boolean {
     const name = value(payload, "tool_name", "toolName", "name") ?? "";
     return this.isWriteTool(name) || (this.isShellTool(name) && this.isGitCommit(this.input(payload)));
+  }
+
+  private isSecretaryWrite(payload: Payload): boolean {
+    const name = value(payload, "tool_name", "toolName", "name") ?? "";
+    return /^(mcp__secretary[-_]memory__(remember|correct|forget))$/.test(name);
   }
 
   private postToolMayBeObservable(payload: Payload): boolean {
@@ -1290,7 +1307,11 @@ export class Pilot {
         "secretary-memory pilot warning: ignored event outside registered project",
       );
     }
-    if (isChild(payload)) return this.contract();
+    if (isChild(payload)) {
+      return this.activeEvent === "PreToolUse" && this.isSecretaryWrite(payload)
+        ? this.childWriteDenied()
+        : this.contract();
+    }
     try {
       if (this.activeEvent === "SessionStart") {
         const session = payloadSessionId(payload);

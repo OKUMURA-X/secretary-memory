@@ -118,7 +118,7 @@ The data root is plain local storage. It is not encrypted and not backed up; do 
 - **Hooks see only some work.** They count `Write`, `Edit`, patches, and simple `git commit` commands. Files changed by other shell commands are not counted, so the reminder at stop does not fire for them.
 - **A tool result is not proof.** Secretary Memory stores what was recorded. It does not check that a recorded outcome is true.
 - **One integration per client.** Do not enable two sets of Secretary Memory hooks for the same lifecycle event.
-- **Child sessions.** When a program starts another agent session on your behalf, set `SECRETARY_MEMORY_CHILD=1` for it. Its hooks stay inactive and its writes are rejected, so the parent session records the verified result.
+- **Child sessions.** Built-in child sessions need no setting: hooks reject their writes. For an external child process, set `SECRETARY_MEMORY_CHILD=1`; its hooks reject writes and MCP writes fail. If hooks are disabled, built-in child sessions are not blocked, so the parent session must record the verified result.
 
 It does not ingest documents, capture a whole conversation, or connect to email, calendars, or any other service.
 

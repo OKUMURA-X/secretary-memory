@@ -60,6 +60,7 @@ class AutonomousConfigTests(unittest.TestCase):
         config = codex_server(Path("/synthetic/data"))
         self.assertNotIn("--directory", config["args"])
         self.assertEqual(180, config["tool_timeout_sec"])
+        self.assertEqual(["SECRETARY_MEMORY_CHILD"], config["env_vars"])
         self.assertEqual("approve", config["tools"]["remember"]["approval_mode"])
         self.assertNotIn("recall_related", config["tools"])
         self.assertNotIn("forget", config["tools"])

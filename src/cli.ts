@@ -69,7 +69,9 @@ function usage(): string {
     "Environment:",
     "  SECRETARY_MEMORY_DIR      Data directory when --root is omitted (default: ~/.secretary-memory)",
     "  SECRETARY_ONTOLOGY_ENABLED Set to 0 to disable the related-search index",
-    "  SECRETARY_MEMORY_CHILD    Set to 1 for child conversations; hooks do nothing and MCP writes fail",
+    "  SECRETARY_MEMORY_CHILD    Built-in children need no setting; hooks block writes.",
+    "                           Set to 1 for external child conversations.",
+    "                           If hooks are disabled, built-in children are not blocked.",
     "  SECRETARY_MEMORY_DEBUG    Set to 1 to include an error stack trace",
     "",
     "remember requires JSON keys: content, event_type, source_refs, occurred_at",
@@ -181,7 +183,8 @@ function setup(args: string[]): Record<string, unknown> {
   const codex = codexServer(data);
   const values: Record<string, string> = {
     "codex-config.toml": `[mcp_servers.secretary-memory]\n`
-      + `command = ${tomlJson(codex.command)}\nargs = ${tomlJson(codex.args)}\n`,
+      + `command = ${tomlJson(codex.command)}\nargs = ${tomlJson(codex.args)}\n`
+      + `env_vars = ${tomlJson(codex.env_vars)}\n`,
 
     "codex-hooks.json": `${asciiJson({
       hooks: hooks((codexExisting.hooks as Record<string, unknown> | undefined) ?? {}, "codex", data),

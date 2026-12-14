@@ -306,6 +306,39 @@ class HookPilotTests(unittest.TestCase):
             self.assertEqual({}, state["requests"])
             self.assertEqual([], state["_ledger"])
 
+    def test_child_secretary_memory_writes_are_denied_without_persistence(self):
+        for client in ("codex", "claude"):
+            hook = Pilot(self.base / f"pilot-{client}", client, self.project)
+            for prefix in ("mcp__secretary_memory__", "mcp__secretary-memory__"):
+                for write in ("remember", "correct", "forget"):
+                    event = {"hook_event_name": "PreToolUse", "session_id": "child", "turn_id": "turn",
+                             "cwd": str(self.project), "tool_name": prefix + write}
+                    by_agent = hook.handle({**event, "agent_id": "child-agent"})
+                    with patch.dict(os.environ, {"SECRETARY_MEMORY_CHILD": "1"}):
+                        by_environment = hook.handle(event)
+                    for response in (by_agent, by_environment):
+                        if client == "codex":
+                            self.assertEqual("block", response.get("decision"))
+                            self.assertIsInstance(response.get("reason"), str)
+                        else:
+                            specific = response["hookSpecificOutput"]
+                            self.assertEqual("PreToolUse", specific["hookEventName"])
+                            self.assertEqual("deny", specific["permissionDecision"])
+                            self.assertIsInstance(specific["permissionDecisionReason"], str)
+            for tool_name in ("mcp__secretary_memory__status", "mcp__secretary-memory__recall"):
+                with patch.dict(os.environ, {"SECRETARY_MEMORY_CHILD": "1"}):
+                    self.assertEqual({}, hook.handle({"hook_event_name": "PreToolUse", "session_id": "child",
+                                                      "turn_id": "turn", "cwd": str(self.project),
+                                                      "tool_name": tool_name}))
+            with patch.dict(os.environ, {"SECRETARY_MEMORY_CHILD": "1"}):
+                self.assertEqual({}, hook.handle({"hook_event_name": "SessionStart", "session_id": "child",
+                                                  "cwd": str(self.project)}))
+            self.assertEqual({}, hook.handle({"hook_event_name": "PreToolUse", "session_id": "parent",
+                                               "turn_id": "turn", "cwd": str(self.project),
+                                               "tool_name": "mcp__secretary_memory__remember"}))
+            self.assertFalse((hook.root / ".secretary-hooks-state.json").exists())
+            self.assertFalse((hook.root / "events.jsonl").exists())
+
     def test_zero_or_unset_child_environment_keeps_parent_request_creation(self):
         for value in (None, "0"):
             with self.subTest(value=value), patch.dict(os.environ, {}, clear=True) if value is None else patch.dict(os.environ, {"SECRETARY_MEMORY_CHILD": value}):

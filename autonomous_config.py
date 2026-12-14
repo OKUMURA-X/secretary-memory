@@ -127,6 +127,7 @@ def claude_settings(existing: dict, root: Path) -> dict:
 
 def codex_server(root: Path) -> dict:
     return {**server("codex", root), "startup_timeout_sec": 30, "tool_timeout_sec": 180,
+            "env_vars": ["SECRETARY_MEMORY_CHILD"],
             "default_tools_approval_mode": "writes",
             "tools": {name: {"approval_mode": "approve"} for name in AUTO_TOOLS}}
 
