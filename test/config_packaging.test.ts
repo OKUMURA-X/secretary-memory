@@ -15,6 +15,8 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 
+import { createPilot } from "../src/pilot_config.js";
+
 type ConfigModule = {
   hooks(existing: Record<string, unknown>, client: string, root: string): Record<string, unknown>;
   server(client: string, root: string): { command: string; args: string[] };
@@ -26,53 +28,6 @@ async function configModule(): Promise<ConfigModule> {
   const file = pathToFileURL(resolve("dist/src/autonomous_config.js")).href;
   return await import(file) as ConfigModule;
 }
-
-function command(root: string, client: string, terminal = "handle"): string {
-  return [
-    "/usr/bin/uv",
-    "run",
-    "--frozen",
-    "--project",
-    "/old/package",
-    "python",
-    "/old/package/secretary_hooks.py",
-    "--production",
-    "--root",
-    root,
-    "--client",
-    client,
-    terminal,
-  ].join(" ");
-}
-
-test("hooks replaces only matching legacy Python handlers for the selected client", async () => {
-  const config = await configModule();
-  const oldPython = command("/old/data", "codex");
-  const wrongClient = command("/old/data", "claude");
-  const wrongTerminal = command("/old/data", "codex", "serve");
-  const tooShort = "/usr/bin/uv run --frozen --project /old/package python /old/package/secretary_hooks.py";
-  const existing = {
-    Stop: [{ hooks: [
-      { command: oldPython },
-      { command: wrongClient },
-      { command: wrongTerminal },
-      { command: tooShort },
-      { command: "notify" },
-    ] }],
-  };
-
-  const generated = config.hooks(existing, "codex", "/new/data");
-  const handlers = ((generated.Stop as Array<Record<string, unknown>>)[0]?.hooks as Array<Record<string, unknown>>)
-    .map((handler) => handler.command);
-
-  assert.equal(handlers.includes(oldPython), false);
-  assert.equal(handlers.includes(wrongClient), true);
-  assert.equal(handlers.includes(wrongTerminal), true);
-  assert.equal(handlers.includes(tooShort), true);
-  assert.equal(handlers.includes("notify"), true);
-  assert.equal(handlers.filter((value) => String(value).includes("/new/data")).length, 1);
-  assert.deepEqual(existing.Stop[0].hooks[0], { command: oldPython });
-});
 
 test("hooks replaces a prior Node handler only from this package", async () => {
   const config = await configModule();
@@ -394,5 +349,27 @@ test("npm package installs global binaries without publishing source or Python f
     execFileSync(hooks, ["--root", join(temporary, "pilot", "data"), "--client", "claude", "--project", join(temporary, "pilot", "workspace"), "handle"], { input: '{"hook_event_name":"SessionStart","session_id":"s1"}', encoding: "utf8" });
   } finally {
     rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test("pilot protects HOME default root instead of SECRETARY_MEMORY_DIR", () => {
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), "secretary-pilot-default-root-")));
+  const home = join(parent, "home");
+  const environmentRoot = join(parent, "environment");
+  const oldHome = process.env.HOME;
+  const oldRoot = process.env.SECRETARY_MEMORY_DIR;
+  try {
+    mkdirSync(home);
+    mkdirSync(environmentRoot);
+    process.env.HOME = home;
+    process.env.SECRETARY_MEMORY_DIR = environmentRoot;
+    assert.throws(() => createPilot(join(home, ".secretary-memory", "pilot")));
+    assert.doesNotThrow(() => createPilot(join(environmentRoot, "pilot")));
+  } finally {
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldRoot === undefined) delete process.env.SECRETARY_MEMORY_DIR;
+    else process.env.SECRETARY_MEMORY_DIR = oldRoot;
+    rmSync(parent, { recursive: true, force: true });
   }
 });

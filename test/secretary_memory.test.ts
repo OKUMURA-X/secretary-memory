@@ -27,7 +27,6 @@ import {
   ValidationError,
   withDirectoryLock,
 } from "../src/secretary_memory.js";
-import { pythonAvailable } from "./python_available.js";
 
 const TIME = "2026-09-02T12:00:00+00:00";
 const CLI = resolve("dist/src/cli.js");
@@ -457,25 +456,6 @@ test("CLI formats unexpected write errors without an installed path", () => {
       message: "missing write input key: content",
     });
     assert.doesNotMatch(result.stderr, /^(at |file:\/\/)/mu);
-    if (pythonAvailable) {
-      const python = spawnSync("uv", [
-        "run",
-        "--offline",
-        "--python",
-        "3.14.9",
-        "python",
-        "secretary_memory.py",
-        "--root",
-        root,
-        "correct",
-      ], {
-        encoding: "utf8",
-        input,
-        env: { ...process.env, UV_CACHE_DIR: resolve(".takt/uv-cache") },
-      });
-      assert.equal(result.status, python.status);
-      assert.equal(result.stdout, python.stdout);
-    }
   } finally {
     rmSync(parent, { recursive: true, force: true });
   }
@@ -1273,5 +1253,40 @@ test("status preserves an existing empty root, modes, and child files", () => {
   } finally {
     chmodSync(root, 0o700);
     rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test("rejects posixrules and Factory timezones instead of treating them as UTC", () => {
+  const parent = mkdtempSync(join(tmpdir(), "secretary-memory-zone-rejection-"));
+  try {
+    for (const timezone of ["posixrules", "Factory"]) {
+      const result = spawnSync(process.execPath, [
+        CLI,
+        "--root",
+        join(parent, timezone),
+        "tasks",
+        "--start",
+        "2026-09-02",
+        "--end",
+        "2026-09-02",
+        "--timezone",
+        timezone,
+      ], { encoding: "utf8" });
+      assert.equal(result.status, 2, timezone);
+      assert.match(result.stderr, /timezone must be a valid IANA timezone/);
+    }
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test("source lines do not exceed 120 characters", () => {
+  for (const name of readdirSync("src")) {
+    if (!name.endsWith(".ts")) continue;
+    const path = join("src", name);
+    const lines = readFileSync(path, "utf8").split("\n");
+    for (const [index, line] of lines.entries()) {
+      assert.ok(line.length <= 120, `${path}:${index + 1} is ${line.length} characters`);
+    }
   }
 });

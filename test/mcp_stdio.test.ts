@@ -7,12 +7,9 @@ import test from "node:test";
 
 import { Pilot } from "../src/secretary_hooks.js";
 import { codexServer, server } from "../src/autonomous_config.js";
-import { pythonAvailable, pythonUnavailableReason } from "./python_available.js";
 
 const CORE = resolve("dist/src/cli.js");
 const HOOKS = resolve("dist/src/hooks_cli.js");
-const PYTHON_CORE = resolve("secretary_memory.py");
-const PYTHON_HOOKS = resolve("secretary_hooks.py");
 const PACKAGE_VERSION = (JSON.parse(readFileSync("package.json", "utf8")) as { version: string }).version;
 
 type RpcMessage = { id?: number; result?: Record<string, unknown>; error?: { code?: number } };
@@ -35,7 +32,7 @@ async function runServer(
 ): Promise<{ code: number | null; stderr: string; messages: RpcMessage[] }> {
   const child = spawn(executable, args, {
     ...(cwd === undefined ? {} : { cwd }),
-    env: { ...process.env, ...environment, UV_CACHE_DIR: resolve(".takt/uv-cache") },
+    env: { ...process.env, ...environment },
     stdio: ["pipe", "pipe", "pipe"],
   });
   let stdout = "";
@@ -70,10 +67,6 @@ async function runServer(
     stderr,
     messages: stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as RpcMessage),
   };
-}
-
-function toolList(message: RpcMessage): unknown {
-  return message.result?.tools;
 }
 
 test("core MCP server continues after malformed input and honors JSON-RPC responses", async () => {
@@ -152,93 +145,6 @@ test("generated client servers start the production adapter", async () => {
     rmSync(parent, { recursive: true, force: true });
   }
 });
-test("core and pilot MCP tool lists match the Python servers", {
-  skip: pythonAvailable ? false : pythonUnavailableReason,
-}, async () => {
-  const parent = temporaryRoot("secretary-memory-mcp-list-");
-  const root = join(parent, "memory");
-  const project = join(parent, "project");
-  mkdirSync(project);
-  const input = [
-    request(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: {} }),
-    JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-    request(2, "tools/list"),
-  ];
-  try {
-    const pythonCore = await runServer("uv", ["run", "--offline", "--python", "3.14.9", "python", PYTHON_CORE, "--root", root, "serve"], input);
-    const typescriptCore = await runServer(process.execPath, [CORE, "--root", root, "serve"], input);
-    assert.equal(typescriptCore.code, 0, typescriptCore.stderr);
-    assert.equal((typescriptCore.messages[0]?.result?.serverInfo as { version?: string } | undefined)?.version, PACKAGE_VERSION);
-    assert.deepEqual(toolList(typescriptCore.messages[1] as RpcMessage), toolList(pythonCore.messages[1] as RpcMessage));
-    const pythonPilot = await runServer("uv", ["run", "--offline", "--python", "3.14.9", "python", PYTHON_HOOKS, "--root", root, "--client", "codex", "--project", project, "serve"], input);
-    const typescriptPilot = await runServer(process.execPath, [HOOKS, "--root", root, "--client", "codex", "--project", project, "serve"], input);
-    assert.equal(typescriptPilot.code, 0, typescriptPilot.stderr);
-    assert.equal((typescriptPilot.messages[0]?.result?.serverInfo as { version?: string } | undefined)?.version, PACKAGE_VERSION);
-    assert.deepEqual(toolList(typescriptPilot.messages[1] as RpcMessage), toolList(pythonPilot.messages[1] as RpcMessage));
-  } finally {
-    rmSync(parent, { recursive: true, force: true });
-  }
-});
-
-test("pilot status publishes and enforces its open limit", {
-  skip: pythonAvailable ? false : pythonUnavailableReason,
-}, async () => {
-  const parent = temporaryRoot("secretary-memory-mcp-status-limit-");
-  const root = join(parent, "memory");
-  const project = join(parent, "project");
-  mkdirSync(project);
-  const initialize = [
-    request(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } }),
-    JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-  ];
-  try {
-    const launches: Array<[string, string[]]> = [
-      ["uv", ["run", "--offline", "--python", "3.14.9", "python", PYTHON_HOOKS, "--root", root, "--client", "codex", "--project", project, "serve"]],
-      [process.execPath, [HOOKS, "--root", root, "--client", "codex", "--project", project, "serve"]],
-    ];
-    const errors: Array<Map<number, unknown>> = [];
-    for (const [executable, args] of launches) {
-      const errorsByLimit = new Map<number, unknown>();
-      const listed = await runServer(executable, args, [...initialize, request(2, "tools/list")]);
-      assert.equal(listed.code, 0, listed.stderr);
-      const tools = toolList(listed.messages.find((message) => message.id === 2) as RpcMessage) as Array<{ name: string; inputSchema: { properties: Record<string, unknown> } }>;
-      const status = tools.find((tool) => tool.name === "status");
-      assert.deepEqual(status?.inputSchema.properties.open_limit, {
-        default: 50,
-        maximum: 200,
-        minimum: 1,
-        title: "Open Limit",
-        type: "integer",
-      });
-      for (const [arguments_, expected] of [
-        [{ open_limit: 0 }, undefined],
-        [{ open_limit: 1 }, 1],
-        [{ open_limit: 200 }, 200],
-        [{ open_limit: 201 }, undefined],
-        [{}, 50],
-      ] as const) {
-        const result = await runServer(executable, args, [
-          ...initialize,
-          request(2, "tools/call", { name: "status", arguments: arguments_ }),
-        ]);
-        assert.equal(result.code, 0, result.stderr);
-        const response = result.messages.find((message) => message.id === 2);
-        if (expected === undefined) {
-          assert.ok(response?.result?.isError || response?.error);
-          errorsByLimit.set(arguments_.open_limit, response?.result ?? response?.error);
-        } else {
-          const content = response?.result?.structuredContent as { open_limit: number };
-          assert.equal(content.open_limit, expected);
-        }
-      }
-      errors.push(errorsByLimit);
-    }
-    assert.deepEqual(errors[0], errors[1]);
-  } finally {
-    rmSync(parent, { recursive: true, force: true });
-  }
-});
-
 test("pilot MCP writes coverage and child sessions reject writes", async () => {
   const parent = temporaryRoot("secretary-memory-mcp-pilot-");
   const root = join(parent, "memory");
