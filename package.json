@@ -28,10 +28,9 @@
     "secretary-hooks": "dist/src/hooks_cli.js"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "rm -rf dist && tsc",
     "build:skill": "npm run build && node scripts/build-skill.mjs",
     "test": "npm run build && node --import ./test/setup.mjs --test dist/test/*.test.js",
-    "test:parity": "npm run build && node --import ./test/setup.mjs --test dist/test/parity.test.js",
     "prepack": "npm run build"
   },
   "devDependencies": {

@@ -73,28 +73,6 @@ function unfiltered(group: Value): boolean {
   return !("matcher" in group) || group.matcher === null || group.matcher === "";
 }
 
-function pythonHandler(value: unknown, client: string): boolean {
-  if (typeof value !== "string") {
-    return false;
-  }
-  const words = shellSplit(value);
-  if (!words) {
-    return false;
-  }
-  return words.length === 13
-    && words[1] === "run"
-    && words[2] === "--frozen"
-    && words[3] === "--project"
-    && words[5] === "python"
-    && words[6] === `${words[4]}/secretary_hooks.py`
-    && words[7] === "--production"
-    && words[8] === "--root"
-    && Boolean(words[9])
-    && words[10] === "--client"
-    && words[11] === client
-    && words[12] === "handle";
-}
-
 function nodeHandler(value: unknown, expected: string[], client: string): boolean {
   if (typeof value !== "string") {
     return false;
@@ -162,7 +140,7 @@ export function hooks(existing: Value, client: string, root: string): Value {
           return true;
         }
         const text = (handler as Value).command;
-        return !pythonHandler(text, client) && !nodeHandler(text, expected, client);
+        return !nodeHandler(text, expected, client);
       });
       if (!target && unfiltered(record)) {
         target = record;
