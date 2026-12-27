@@ -18,6 +18,8 @@ import test from "node:test";
 
 import {
   LOG_NAME,
+  MAX_INPUT_BYTES,
+  MAX_PRODUCTION_INPUT_BYTES,
   MAX_LOG_BYTES,
   Pilot,
   implicitProductionProject,
@@ -120,6 +122,16 @@ function payload(event: string, project: string, extra: Record<string, unknown> 
   };
 }
 
+function payloadOfSize(size: number, event: string, project: string): string {
+  const base = payload(event, project, { padding: "" });
+  const encoded = JSON.stringify(base);
+  const paddingLength = size - Buffer.byteLength(encoded);
+  assert.ok(paddingLength >= 0);
+  const padded = JSON.stringify({ ...base, padding: "x".repeat(paddingLength) });
+  assert.equal(Buffer.byteLength(padded), size);
+  return padded;
+}
+
 function rpcRequest(id: number, name: string, arguments_: Record<string, unknown>): string {
   return JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: arguments_ } });
 }
@@ -188,6 +200,71 @@ test("hooks CLI keeps non-display failures in the fixed JSON form", () => {
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, '{"systemMessage":"secretary-memory pilot warning: local setup unavailable"}\n');
     }
+  });
+});
+
+test("accepts large production Claude Reads and logs bounded diagnostics for failed events", () => {
+  withWorkspace((root, project) => {
+    const home = join(dirname(project), "home");
+    mkdirSync(home);
+    const run = (event: unknown) => invoke(root, project, "claude", event, true, { HOME: home });
+    run(payload("UserPromptSubmit", project, { prompt: "Diagnose a large read" }));
+    const read = { tool_name: "Read", tool_use_id: "large-read", tool_input: { file_path: join(project, "test") } };
+    run(payload("PreToolUse", project, read));
+    const response = MARKER.repeat(Math.ceil(678_797 / MARKER.length));
+    const result = run(payload("PostToolUse", project, { ...read, tool_response: { content: response } }));
+    assert.doesNotMatch(context(result.output), /warning/);
+
+    const malformed = run("{" + MARKER);
+    assert.match(context(malformed.output), /local setup unavailable/);
+    const oversized = run(payload("PostToolUse", project, {
+      ...read, tool_response: "x".repeat(MAX_PRODUCTION_INPUT_BYTES),
+    }));
+    assert.match(context(oversized.output), /hook input exceeds 8 MiB limit/);
+    const badEvent = run(payload("UserPromptSubmit", project, { session_id: undefined }));
+    assert.match(context(badEvent.output), /local persistence unavailable/);
+
+    const log = readFileSync(join(home, ".secretary-memory-hook-errors.jsonl"), "utf8");
+    assert.doesNotMatch(log, new RegExp(MARKER));
+    assert.doesNotMatch(log, new RegExp(project.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")));
+    assert.doesNotMatch(readFileSync(join(root, LOG_NAME), "utf8"), new RegExp(MARKER));
+    const entries = log.trim().split("\n").map((line) => JSON.parse(line));
+    assert.deepEqual(entries.map((entry) => [entry.stage, entry.reason]), [
+      ["read_input", "invalid_json"],
+      ["read_input", "input_too_large"],
+      ["persist_hook_event", "invalid_session_id"],
+    ]);
+    assert.equal(entries[1].input_limit_bytes, MAX_PRODUCTION_INPUT_BYTES);
+    assert.deepEqual(Object.keys(entries[2]).sort(), ["client", "reason", "stage", "timestamp"]);
+  });
+});
+
+test("accepts exactly 8 MiB and rejects 8 MiB plus one byte for production Codex", () => {
+  withWorkspace((root, project) => {
+    const home = join(dirname(project), "home");
+    mkdirSync(home);
+    const run = (input: string) => invoke(root, project, "codex", input, true, { HOME: home });
+    const accepted = run(payloadOfSize(MAX_PRODUCTION_INPUT_BYTES, "SessionStart", project));
+    assert.doesNotMatch(context(accepted.output), /local setup unavailable/);
+    const rejected = run(payloadOfSize(MAX_PRODUCTION_INPUT_BYTES + 1, "SessionStart", project));
+    assert.match(context(rejected.output), /hook input exceeds 8 MiB limit/);
+
+    const [entry] = readFileSync(join(home, ".secretary-memory-hook-errors.jsonl"), "utf8")
+      .trim().split("\n").map((line) => JSON.parse(line));
+    assert.deepEqual([entry.stage, entry.reason, entry.input_limit_bytes], [
+      "read_input",
+      "input_too_large",
+      MAX_PRODUCTION_INPUT_BYTES,
+    ]);
+  });
+});
+
+test("keeps the 64 KiB input limit for pilot hooks", () => {
+  withWorkspace((root, project) => {
+    const accepted = invoke(root, project, "codex", payloadOfSize(MAX_INPUT_BYTES, "SessionStart", project));
+    assert.doesNotMatch(context(accepted.output), /local setup unavailable/);
+    const rejected = invoke(root, project, "codex", payloadOfSize(MAX_INPUT_BYTES + 1, "SessionStart", project));
+    assert.match(context(rejected.output), /local setup unavailable/);
   });
 });
 
@@ -718,7 +795,10 @@ test("uses durable qualifying coverage for pending notices and production Sessio
     });
     const covered = pilot.handle(payload("SessionStart", project));
     assert.doesNotMatch(context(covered), new RegExp(id));
-    pilot.handle(payload("SessionEnd", project));
+    const compact = invoke(root, project, "codex", payload("PreCompact", project), true);
+    const ended = invoke(root, project, "codex", payload("SessionEnd", project), true);
+    assert.deepEqual(compact.output, {});
+    assert.deepEqual(ended.output, {});
     const compacted = JSON.parse(readFileSync(pilot.statePath, "utf8")) as Record<string, unknown>;
     assert.deepEqual(compacted.requests, {});
   });

@@ -60,7 +60,7 @@ The `status` response from either launched client is the read-back check for the
 
 Built-in child conversations need no setting: hooks reject their writes. When another program starts an external child process, set `SECRETARY_MEMORY_CHILD=1`, for example `SECRETARY_MEMORY_CHILD=1 <command>`. Its hooks provide no instructions or request ID, and its hook MCP rejects writes; read tools remain available. The parent verifies and records the result. If hooks are disabled, built-in child conversations are not blocked. Codex passes this variable to hooks, and the generated Codex MCP configuration passes it to the server.
 
-The adapter stores its operational log at `<data>/.secretary-hooks.jsonl` and routing/state under `<data>/.secretary-hooks/`. Prompts, transcripts, and command output are not copied to this log. Hook input is limited to 64 KiB and output to 8 KiB. The ledger remains authoritative; `MEMORY.md` is regenerated from it.
+The adapter stores its operational log at `<data>/.secretary-hooks.jsonl` and routing/state under `<data>/.secretary-hooks/`. Prompts, transcripts, and command output are not copied to this log. Pilot hook input is limited to 64 KiB. Production Codex and Claude hook input is limited to 8 MiB. Production failures may add fixed reason codes and bounded byte counts to `$HOME/.secretary-memory-hook-errors.jsonl`; they never add event fields, paths, hook contents, or secrets. Hook output is limited to 8 KiB. The ledger remains authoritative; `MEMORY.md` is regenerated from it.
 
 ## Validate and remove
 

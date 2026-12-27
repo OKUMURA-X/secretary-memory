@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, existsSync, fchmodSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, statSync, writeSync, } from "node:fs";
+import { closeSync, existsSync, fchmodSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, statSync, writeSync, } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { compareCodePoints, MemoryError, parseTime, Store, ValidationError, withDirectoryLock, } from "./secretary_memory.js";
 export const MAX_INPUT_BYTES = 64 * 1024;
+export const MAX_PRODUCTION_INPUT_BYTES = 8 * 1024 * 1024;
 export const MAX_INJECT_BYTES = 8 * 1024;
 export const MAX_STATE_BYTES = 512 * 1024;
 export const MAX_LOG_BYTES = 1_000_000;
@@ -24,6 +25,17 @@ const TOOL_FEEDBACK_GUIDANCE = "When a tool, skill, or hook does not work as exp
     + "the goal, input, result, and what you did next. Facts only. "
     + "Record nothing when the tool worked.";
 export class PilotError extends Error {
+}
+export class HookInputError extends PilotError {
+    reason;
+    inputBytes;
+    limitBytes;
+    constructor(reason, inputBytes, limitBytes) {
+        super(reason);
+        this.reason = reason;
+        this.inputBytes = inputBytes;
+        this.limitBytes = limitBytes;
+    }
 }
 class RuntimeError extends Error {
 }
@@ -288,6 +300,7 @@ export class Pilot {
     logPath;
     activeEvent = "";
     allowRoutedCwd = false;
+    onPersistenceError;
     constructor(root, client, project, production = false) {
         if (client !== "codex" && client !== "claude")
             throw new PilotError("client must be codex or claude");
@@ -1322,13 +1335,16 @@ export class Pilot {
                         }
                     }
                 });
-                return this.contract(undefined, "Pilot checkpoint preserved; no transcript summary was created.");
+                return this.production
+                    ? this.contract()
+                    : this.contract(undefined, "Pilot checkpoint preserved; no transcript summary was created.");
             }
             return this.contract();
         }
         catch (error) {
             if (!(error instanceof MemoryError) && !(error instanceof PilotError) && !(error instanceof Error))
                 throw error;
+            this.onPersistenceError?.(error);
             try {
                 this.log({
                     client: this.client,
@@ -1435,19 +1451,28 @@ export function sessionRoutedProductionProject(root, client, payload) {
         return [fallback, fallback !== validatedProject];
     });
 }
-export function readPayload() {
-    const raw = readFileSync(0);
-    if (raw.length > MAX_INPUT_BYTES)
-        throw new PilotError("hook event is too large");
+export function readPayload(limitBytes = MAX_INPUT_BYTES) {
+    const chunks = [];
+    let inputBytes = 0;
+    while (true) {
+        const chunk = Buffer.allocUnsafe(Math.min(64 * 1024, limitBytes - inputBytes + 1));
+        const bytes = readSync(0, chunk);
+        if (bytes === 0)
+            break;
+        inputBytes += bytes;
+        if (inputBytes > limitBytes)
+            throw new HookInputError("input_too_large", inputBytes, limitBytes);
+        chunks.push(chunk.subarray(0, bytes));
+    }
     try {
-        const text = raw.toString("utf8").replace(/("(?:exit_code|exitCode)"\s*:\s*)-?\d+\.\d+(?:[eE][+-]?\d+)?/gu, "$1\"__secretary_float_exit_code__\"");
+        const text = Buffer.concat(chunks, inputBytes).toString("utf8").replace(/("(?:exit_code|exitCode)"\s*:\s*)-?\d+\.\d+(?:[eE][+-]?\d+)?/gu, "$1\"__secretary_float_exit_code__\"");
         const value = JSON.parse(text);
         if (!value || typeof value !== "object" || Array.isArray(value))
             throw new Error();
         return value;
     }
     catch {
-        throw new PilotError("hook event is malformed");
+        throw new HookInputError("invalid_json", inputBytes, limitBytes);
     }
 }
 export function shellSplit(command) {

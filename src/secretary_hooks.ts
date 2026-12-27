@@ -9,6 +9,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  readSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -31,6 +32,7 @@ import {
 import type { McpServer, Tool } from "./mcp_stdio.js";
 
 export const MAX_INPUT_BYTES = 64 * 1024;
+export const MAX_PRODUCTION_INPUT_BYTES = 8 * 1024 * 1024;
 export const MAX_INJECT_BYTES = 8 * 1024;
 export const MAX_STATE_BYTES = 512 * 1024;
 export const MAX_LOG_BYTES = 1_000_000;
@@ -51,6 +53,15 @@ const TOOL_FEEDBACK_GUIDANCE = "When a tool, skill, or hook does not work as exp
   + "Record nothing when the tool worked.";
 
 export class PilotError extends Error {}
+export class HookInputError extends PilotError {
+  constructor(
+    readonly reason: "input_too_large" | "invalid_json",
+    readonly inputBytes: number,
+    readonly limitBytes: number,
+  ) {
+    super(reason);
+  }
+}
 class RuntimeError extends Error {}
 
 type Payload = Record<string, unknown>;
@@ -338,6 +349,7 @@ export class Pilot {
   readonly logPath: string;
   private activeEvent = "";
   allowRoutedCwd = false;
+  onPersistenceError?: (error: unknown) => void;
 
   constructor(root: string, client: "codex" | "claude", project: string, production = false) {
     if (client !== "codex" && client !== "claude") throw new PilotError("client must be codex or claude");
@@ -1421,14 +1433,14 @@ export class Pilot {
             }
           }
         });
-        return this.contract(
-          undefined,
-          "Pilot checkpoint preserved; no transcript summary was created.",
-        );
+        return this.production
+          ? this.contract()
+          : this.contract(undefined, "Pilot checkpoint preserved; no transcript summary was created.");
       }
       return this.contract();
     } catch (error: unknown) {
       if (!(error instanceof MemoryError) && !(error instanceof PilotError) && !(error instanceof Error)) throw error;
+      this.onPersistenceError?.(error);
       try {
         this.log({
           client: this.client,
@@ -1544,11 +1556,19 @@ export function sessionRoutedProductionProject(
   });
 }
 
-export function readPayload(): Payload {
-  const raw = readFileSync(0);
-  if (raw.length > MAX_INPUT_BYTES) throw new PilotError("hook event is too large");
+export function readPayload(limitBytes = MAX_INPUT_BYTES): Payload {
+  const chunks: Buffer[] = [];
+  let inputBytes = 0;
+  while (true) {
+    const chunk = Buffer.allocUnsafe(Math.min(64 * 1024, limitBytes - inputBytes + 1));
+    const bytes = readSync(0, chunk);
+    if (bytes === 0) break;
+    inputBytes += bytes;
+    if (inputBytes > limitBytes) throw new HookInputError("input_too_large", inputBytes, limitBytes);
+    chunks.push(chunk.subarray(0, bytes));
+  }
   try {
-    const text = raw.toString("utf8").replace(
+    const text = Buffer.concat(chunks, inputBytes).toString("utf8").replace(
       /("(?:exit_code|exitCode)"\s*:\s*)-?\d+\.\d+(?:[eE][+-]?\d+)?/gu,
       "$1\"__secretary_float_exit_code__\"",
     );
@@ -1556,7 +1576,7 @@ export function readPayload(): Payload {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
     return value as Payload;
   } catch {
-    throw new PilotError("hook event is malformed");
+    throw new HookInputError("invalid_json", inputBytes, limitBytes);
   }
 }
 
